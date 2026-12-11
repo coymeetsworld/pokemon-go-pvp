@@ -10,6 +10,7 @@ covering). Testing against a guessed reconstruction of the real template
 would risk false confidence either way.
 """
 
+
 import json
 
 import pytest
@@ -45,47 +46,47 @@ def _make_pokemon(name="testmon", atk_iv=0, def_iv=14, hp_iv=15):
 class TestParseQueryArgs:
     def test_defaults_with_no_query_params(self, client):
         with app_module.app.test_request_context("/"):
-            league, category, n = app_module._parse_query_args()
-        assert (league, category, n) == ("great", "overall", 100)
+            league, category, cup, n = app_module._parse_query_args()
+        assert (league, category, cup, n) == ("great", "overall", "all", 100)
 
     def test_valid_params_pass_through(self, client):
         with app_module.app.test_request_context("/?league=ultra&category=leads&n=50"):
-            league, category, n = app_module._parse_query_args()
-        assert (league, category, n) == ("ultra", "leads", 50)
+            league, category, cup, n = app_module._parse_query_args()
+        assert (league, category, cup, n) == ("ultra", "leads", "all", 50)
 
     def test_invalid_league_falls_back_to_great(self, client):
         with app_module.app.test_request_context("/?league=not-a-real-league"):
-            league, category, n = app_module._parse_query_args()
+            league, category, cup, n = app_module._parse_query_args()
         assert league == "great"
 
     def test_invalid_category_falls_back_to_overall(self, client):
         with app_module.app.test_request_context("/?category=not-a-real-category"):
-            league, category, n = app_module._parse_query_args()
+            league, category, cup, n = app_module._parse_query_args()
         assert category == "overall"
 
     def test_n_clamped_to_minimum_one(self, client):
         with app_module.app.test_request_context("/?n=0"):
-            _, _, n = app_module._parse_query_args()
+            league, category, cup, n = app_module._parse_query_args()
         assert n == 1
 
     def test_n_clamped_to_maximum_500(self, client):
         with app_module.app.test_request_context("/?n=99999"):
-            _, _, n = app_module._parse_query_args()
+            league, category, cup, n = app_module._parse_query_args()
         assert n == 500
 
     def test_negative_n_clamped_to_one(self, client):
         with app_module.app.test_request_context("/?n=-10"):
-            _, _, n = app_module._parse_query_args()
+            league, category, cup, n = app_module._parse_query_args()
         assert n == 1
 
 
 class TestGetPokemon:
     def test_reads_from_precomputed_cache_when_present(self, tmp_path, monkeypatch):
         monkeypatch.setattr(app_module, "PRECOMPUTED_DIR", tmp_path)
-        cache_file = tmp_path / "great_overall.json"
+        cache_file = tmp_path / "all_great_overall.json"
         cache_file.write_text(json.dumps([_make_pokemon("a"), _make_pokemon("b"), _make_pokemon("c")]))
 
-        result = app_module.get_pokemon("great", "overall", 2)
+        result = app_module.get_pokemon("great", "overall", "all", 2)
 
         assert len(result) == 2  # respects the n slice
         assert result[0]["search_name"] == "a"
@@ -96,30 +97,30 @@ class TestGetPokemon:
         fake_result = [_make_pokemon("fallback-mon")]
         called_with = {}
 
-        def fake_build_list(league, category, n):
-            called_with["args"] = (league, category, n)
+        def fake_build_list(league, category, cup, n):
+            called_with["args"] = (league, category, cup, n)
             return fake_result
 
         monkeypatch.setattr(app_module, "build_list", fake_build_list)
 
-        result = app_module.get_pokemon("ultra", "leads", 10)
+        result = app_module.get_pokemon("ultra", "leads", "all", 10)
 
         assert result == fake_result
-        assert called_with["args"] == ("ultra", "leads", 10)
+        assert called_with["args"] == ("ultra", "leads", "all", 10)
 
     def test_logs_warning_on_cache_miss(self, tmp_path, monkeypatch, caplog):
         monkeypatch.setattr(app_module, "PRECOMPUTED_DIR", tmp_path)
-        monkeypatch.setattr(app_module, "build_list", lambda l, c, n: [])
+        monkeypatch.setattr(app_module, "build_list", lambda l, c, cup, n: [])
 
         with caplog.at_level("WARNING"):
-            app_module.get_pokemon("great", "overall", 5)
+            app_module.get_pokemon("great", "overall", "all", 5)
 
         assert "No precomputed cache" in caplog.text
 
 
 class TestIndexRoute:
     def test_returns_200(self, client, monkeypatch):
-        monkeypatch.setattr(app_module, "get_pokemon", lambda l, c, n: [_make_pokemon()])
+        monkeypatch.setattr(app_module, "get_pokemon", lambda league, category, cup, n: [_make_pokemon()])
         monkeypatch.setattr(app_module, "render_template", lambda *a, **kw: "ok")
 
         response = client.get("/")
@@ -129,8 +130,8 @@ class TestIndexRoute:
         sample = [_make_pokemon("mimikyu", atk_iv=1, def_iv=14, hp_iv=15)]
         captured = {}
 
-        def fake_get_pokemon(league, category, n):
-            captured["get_pokemon_args"] = (league, category, n)
+        def fake_get_pokemon(league, category, cup, n):
+            captured["get_pokemon_args"] = (league, category, cup, n)
             return sample
 
         def fake_render_template(template_name, **context):
@@ -143,7 +144,7 @@ class TestIndexRoute:
 
         client.get("/?league=ultra&category=attackers&n=25")
 
-        assert captured["get_pokemon_args"] == ("ultra", "attackers", 25)
+        assert captured["get_pokemon_args"] == ("ultra", "attackers", "all", 25)
         assert captured["template_name"] == "index.html"
         assert captured["context"]["pokemon"] == sample
         assert captured["context"]["league"] == "ultra"
@@ -158,7 +159,7 @@ class TestIndexRoute:
         sample = [low_mon, high_mon]
         captured = {}
 
-        monkeypatch.setattr(app_module, "get_pokemon", lambda l, c, n: sample)
+        monkeypatch.setattr(app_module, "get_pokemon", lambda league, category, cup, n: sample)
         monkeypatch.setattr(
             app_module, "render_template",
             lambda name, **ctx: captured.update(ctx) or "ok",
@@ -171,7 +172,7 @@ class TestIndexRoute:
 
     def test_invalid_query_params_are_sanitized_end_to_end(self, client, monkeypatch):
         captured = {}
-        monkeypatch.setattr(app_module, "get_pokemon", lambda l, c, n: [])
+        monkeypatch.setattr(app_module, "get_pokemon", lambda league, category, cup, n: [])
         monkeypatch.setattr(
             app_module, "render_template",
             lambda name, **ctx: captured.update(ctx) or "ok",
@@ -187,7 +188,7 @@ class TestIndexRoute:
 class TestApiRankingsRoute:
     def test_returns_json_list(self, client, monkeypatch):
         sample = [_make_pokemon("a"), _make_pokemon("b")]
-        monkeypatch.setattr(app_module, "get_pokemon", lambda l, c, n: sample)
+        monkeypatch.setattr(app_module, "get_pokemon", lambda league, category, cup, n: sample)
 
         response = client.get("/api/rankings")
 
@@ -197,15 +198,15 @@ class TestApiRankingsRoute:
     def test_passes_parsed_query_args_to_get_pokemon(self, client, monkeypatch):
         captured = {}
 
-        def fake_get_pokemon(league, category, n):
-            captured["args"] = (league, category, n)
+        def fake_get_pokemon(league, category, cup, n):
+            captured["args"] = (league, category, cup, n)
             return []
 
         monkeypatch.setattr(app_module, "get_pokemon", fake_get_pokemon)
 
         client.get("/api/rankings?league=master&category=closers&n=10")
 
-        assert captured["args"] == ("master", "closers", 10)
+        assert captured["args"] == ("master", "closers", "all", 10)
 
     def test_uses_precomputed_cache_via_get_pokemon(self, client, monkeypatch):
         """
@@ -216,7 +217,7 @@ class TestApiRankingsRoute:
         """
         get_pokemon_called = {"value": False}
 
-        def fake_get_pokemon(league, category, n):
+        def fake_get_pokemon(league, category, cup, n):
             get_pokemon_called["value"] = True
             return []
 

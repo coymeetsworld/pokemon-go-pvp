@@ -86,9 +86,12 @@ class TestBuildSpeciesLookup:
 class TestLeagueConfig:
     def test_expected_leagues_and_cp_caps(self):
         assert pvpoke_data.LEAGUE_CP_CAPS == {
-            "great": 1500,
-            "ultra": 2500,
-            "master": 10000,
+            "great":       {"cup": "all",  "cp": 1500},
+            "ultra":       {"cup": "all",  "cp": 2500},
+            "master":      {"cup": "all",  "cp": 10000},
+            "mega_great":  {"cup": "mega", "cp": 1500},
+            "mega_ultra":  {"cup": "mega", "cp": 2500},
+            "mega_master": {"cup": "mega", "cp": 10000},
         }
 
 

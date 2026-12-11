@@ -24,11 +24,10 @@ def clean_search_name(species_name: str) -> str:
     return _FORM_SUFFIX_RE.sub("", species_name).strip().lower()
 
 
-def build_list(league: str = "great", category: str = "overall", n: int = 100,
+def build_list(league: str = "great", category: str = "overall", cup: str = "all", n: int = 100,
                 species_lookup: dict | None = None) -> list[dict]:
     cp_cap = LEAGUE_CP_CAPS[league]
-
-    rankings = get_top_n(league, category, n)
+    rankings = get_top_n(league, category, cup, n)
 
     if species_lookup is None:
         gamemaster = fetch_gamemaster()
@@ -41,7 +40,7 @@ def build_list(league: str = "great", category: str = "overall", n: int = 100,
             continue  # e.g. a form not present in gamemaster
 
         base = species["baseStats"]
-        ideal = best_iv_for_cap(base["atk"], base["def"], base["hp"], cp_cap)
+        ideal = best_iv_for_cap(base["atk"], base["def"], base["hp"], cp_cap["cp"])
         types = [t for t in species.get("types", []) if t != "none"]
         style = row_style(types)
 
@@ -92,7 +91,6 @@ def build_high_atk_list(pokemon_list: list[dict]) -> list[str]:
 
 
 if __name__ == "__main__":
-    top_pokemon = build_list("great", "overall", 10)
+    top_pokemon = build_list("great", "overall", "all", 10)
     for mon in top_pokemon:
         print(f"{mon['rank']:>3}. {mon['name']:<28} search_name={mon['search_name']}")
-  
