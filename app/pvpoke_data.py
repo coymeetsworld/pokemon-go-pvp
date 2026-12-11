@@ -34,9 +34,12 @@ BASE_URL = "https://raw.githubusercontent.com/pvpoke/pvpoke/master/src/data"
 
 # PvPoke league -> CP cap used in their rankings file paths
 LEAGUE_CP_CAPS = {
-    "great": 1500,
-    "ultra": 2500,
-    "master": 10000,
+    "great":       {"cup": "all",  "cp": 1500},
+    "ultra":       {"cup": "all",  "cp": 2500},
+    "master":      {"cup": "all",  "cp": 10000},
+    "mega_great":  {"cup": "mega", "cp": 1500},
+    "mega_ultra":  {"cup": "mega", "cp": 2500},
+    "mega_master": {"cup": "mega", "cp": 10000},
 }
 
 # --- simple on-disk cache -------------------------------------------------
@@ -68,7 +71,7 @@ def _cached_get(url: str, cache_key: str, ttl: int) -> dict | list:
     return data
 
 
-def fetch_rankings(league: str = "great", category: str = "overall") -> list[dict]:
+def fetch_rankings(league: str = "great", category: str = "overall", cup: str = "all") -> list[dict]:
     """
     Fetch the ranked Pokemon list for a league/category.
 
@@ -76,9 +79,9 @@ def fetch_rankings(league: str = "great", category: str = "overall") -> list[dic
       {"speciesId": "mimikyu", "speciesName": "Mimikyu (Busted)", "rating": 777,
        "score": 95.9, "stats": {"product": 1842, "atk": 121.5, "def": 141.6, "hp": 107}, ...}
     """
-    cp_cap = LEAGUE_CP_CAPS[league]
-    url = f"{BASE_URL}/rankings/all/{category}/rankings-{cp_cap}.json"
-    return _cached_get(url, f"rankings_{league}_{category}", RANKINGS_TTL)
+    cp_cap = LEAGUE_CP_CAPS[league]["cp"]
+    url = f"{BASE_URL}/rankings/{cup}/{category}/rankings-{cp_cap}.json"
+    return _cached_get(url, f"rankings_{cup}_{league}_{category}", RANKINGS_TTL)
 
 
 def fetch_gamemaster() -> dict:
@@ -88,17 +91,17 @@ def fetch_gamemaster() -> dict:
 
 
 def build_species_lookup(gamemaster: dict) -> dict[str, dict]:
-    """Turn gamemaster['pokemon'] into a dict keyed by speciesId for fast lookup."""
+    """Turn gamemaster['pokemogamemastern'] into a dict keyed by speciesId for fast lookup."""
     return {p["speciesId"]: p for p in gamemaster["pokemon"]}
 
 
-def get_top_n(league: str = "great", category: str = "overall", n: int = 100) -> list[dict]:
+def get_top_n(league: str = "great", category: str = "overall", cup: str = "all", n: int = 100) -> list[dict]:
     """Convenience wrapper: top N ranked Pokemon for a league/category."""
-    rankings = fetch_rankings(league, category)
+    rankings = fetch_rankings(league, category, cup)
     return rankings[:n]
 
 
 if __name__ == "__main__":
-    top = get_top_n("great", "overall", 5)
+    top = get_top_n("great", "overall", "all", 5)
     for i, mon in enumerate(top, 1):
         print(f"{i}. {mon['speciesName']} (score {mon['score']})")

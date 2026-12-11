@@ -46,10 +46,12 @@ def _parse_query_args():
         category = "overall"
     n = max(1, min(n, 500))
 
-    return league, category, n
+    cup = LEAGUE_CP_CAPS[league]["cup"]
+
+    return league, category, cup, n
 
 
-def get_pokemon(league: str, category: str, n: int) -> list[dict]:
+def get_pokemon(league: str, category: str, cup: str, n: int) -> list[dict]:
     """
     Read precomputed results for a league/category and slice to the requested
     count. Falls back to a live (slow) build only if the cache file doesn't
@@ -57,7 +59,11 @@ def get_pokemon(league: str, category: str, n: int) -> list[dict]:
     run for the first time. This keeps the site usable on day one without
     silently serving nothing, while still making the fast path the norm.
     """
-    cache_file = PRECOMPUTED_DIR / f"{league}_{category}.json"
+
+    if cup == "all":
+        cache_file = PRECOMPUTED_DIR / f"all_{league}_{category}.json"
+    else:
+        cache_file = PRECOMPUTED_DIR / f"{league}_{category}.json"
 
     if cache_file.exists():
         with open(cache_file) as f:
@@ -69,13 +75,13 @@ def get_pokemon(league: str, category: str, n: int) -> list[dict]:
         "Run generate_cache.py to avoid this on future requests.",
         league, category,
     )
-    return build_list(league, category, n)
+    return build_list(league, category, cup, n)
 
 
 @app.route("/")
 def index():
-    league, category, n = _parse_query_args()
-    pokemon = get_pokemon(league, category, n)
+    league, category, cup, n = _parse_query_args()
+    pokemon = get_pokemon(league, category, cup, n)
     low_atk_list = build_low_atk_list(pokemon)
     high_atk_list = build_high_atk_list(pokemon)
 
@@ -94,8 +100,8 @@ def index():
 
 @app.route("/api/rankings")
 def api_rankings():
-    league, category, n = _parse_query_args()
-    pokemon = get_pokemon(league, category, n)
+    league, category, cup, n = _parse_query_args()
+    pokemon = get_pokemon(league, category, cup, n)
     return jsonify(pokemon)
 
 

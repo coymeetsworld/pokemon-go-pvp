@@ -33,7 +33,7 @@ import time
 from pathlib import Path
 
 from build_pokemon_list import build_list
-from pvpoke_data import LEAGUE_CP_CAPS, fetch_gamemaster, build_species_lookup
+from pvpoke_data import LEAGUE_CP_CAPS, build_species_lookup, fetch_gamemaster
 
 CATEGORIES = ["overall", "leads", "closers", "attackers", "switches", "chargers"]
 MAX_N = 100
@@ -54,11 +54,12 @@ def _cache_is_fresh() -> bool:
     now = time.time()
     for league in LEAGUE_CP_CAPS:
         for category in CATEGORIES:
-            path = OUTPUT_DIR / f"{league}_{category}.json"
-            if not path.exists():
-                return False
-            if (now - path.stat().st_mtime) >= CACHE_FRESHNESS_TTL:
-                return False
+            for cup in ["all", "mega"]:
+                path = OUTPUT_DIR / f"{cup}_{league}_{category}.json"
+                if not path.exists():
+                    return False
+                if (now - path.stat().st_mtime) >= CACHE_FRESHNESS_TTL:
+                    return False
     return True
 
 
@@ -76,13 +77,16 @@ def generate_all(force: bool = False):
     species_lookup = build_species_lookup(gamemaster)
     print(f"  loaded {len(species_lookup)} species\n")
 
-    for league in LEAGUE_CP_CAPS:
+    for league_name, league_data in LEAGUE_CP_CAPS.items():
         for category in CATEGORIES:
-            label = f"{league}_{category}"
-            try:
-                data = build_list(league, category, MAX_N, species_lookup=species_lookup)
-                out_path = OUTPUT_DIR / f"{label}.json"
 
+            label = f"{league_name}_{category}"
+            if league_data['cup'] == "all":
+              label = "all_" + label
+
+            try:
+                data = build_list(league_name, category, league_data['cup'], MAX_N, species_lookup=species_lookup)
+                out_path = OUTPUT_DIR / f"{label}.json"
                 tmp_path = out_path.with_suffix(".tmp")
                 with open(tmp_path, "w") as f:
                     json.dump(data, f)
